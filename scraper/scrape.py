@@ -79,6 +79,15 @@ class Scraper:
         """从发现源拉候选，去重后入队（低优先，排在 watchlist 之后）。"""
         added = 0
         seen = set(self.key(t, i) for t, i in self._queue_pairs())
+        # 先把上轮失败、未达重试上限的条目重新入队（分页游标已前进，不能指望它们再出现在发现页）
+        for k, f in list(self.state["failed"].items()):
+            retries = int(f.get("retries", 0))
+            mt, tid = f.get("type"), f.get("id")
+            if mt in ("movie", "tv") and tid and retries < config.MAX_RETRIES:
+                if k not in seen and k not in self.state["processed"]:
+                    self.state["queue"].append({"type": mt, "id": int(tid), "source": "retry"})
+                    seen.add(k)
+                    added += 1
         # watchlist 优先
         for item in self.watchlist:
             mt, tid = item.get("type"), item.get("id")
@@ -113,7 +122,9 @@ class Scraper:
                             continue
                         if k in self.state["processed"]:
                             continue
-                        if k in self.state["failed"]:
+                        # 失败项：未达重试上限则放行回队列，下次运行重试；达上限才永久跳过
+                        f = self.state["failed"].get(k)
+                        if f and int(f.get("retries", 0)) >= config.MAX_RETRIES:
                             continue
                         self.state["queue"].append({"type": t, "id": tid, "source": source})
                         seen.add(k)
