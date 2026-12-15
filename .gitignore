@@ -1,0 +1,17 @@
+# 临时/备份文件
+*.part
+*.tmp
+*.bak
+__pycache__/
+*.pyc
+
+# 本地环境变量（key 只放 GitHub Secrets）
+.env
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+
+# 注意：scraper/state.json 是断点续传进度，必须提交，不忽略。
+#       library/ 与 json/ 与 catalog/ 都是产物，必须提交。

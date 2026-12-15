@@ -1,0 +1,70 @@
+name: TMDB 数据源每日刮削
+
+# 每天定时增量抓取，结果自动提交回仓库。
+# 触发方式：
+#   1) 定时：每天 UTC 16:00（北京时间 00:00）
+#   2) 手动：Actions 页面 Run workflow，可临时调整当天抓取条数
+on:
+  schedule:
+    - cron: '0 16 * * *'
+  workflow_dispatch:
+    inputs:
+      daily_quota:
+        description: '本次抓取条数（覆盖默认）'
+        required: false
+        default: '120'
+      discover_pages:
+        description: '每个发现源拉取页数'
+        required: false
+        default: '2'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tmdb-scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 运行刮削
+        env:
+          TMDB_BEARER_TOKEN: ${{ secrets.TMDB_BEARER_TOKEN }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          DAILY_QUOTA: ${{ github.event.inputs.daily_quota || '120' }}
+          DISCOVER_PAGES: ${{ github.event.inputs.discover_pages || '2' }}
+          LANGUAGE: 'zh-CN'
+          FALLBACK_LANGUAGE: 'en-US'
+        run: python scraper/scrape.py
+
+      - name: 汇总统计
+        run: |
+          echo "### 本次刮削结果" >> $GITHUB_STEP_SUMMARY
+          echo '```json' >> $GITHUB_STEP_SUMMARY
+          cat manifest.json >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "已处理条目: $(python3 -c "import json;print(len(json.load(open('scraper/state.json'))['processed']))")" >> $GITHUB_STEP_SUMMARY
+
+      - name: 提交结果
+        run: |
+          git config user.name "tmdb-bot[bot]"
+          git config user.email "tmdb-bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "无变更，跳过提交"
+          else
+            git commit -m "chore(scrape): 每日 TMDB 增量入库 [$(date -u +%Y-%m-%d)]"
+            git push
+          fi

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "created_at": null,
+  "updated_at": null,
+  "queue": [],
+  "processed": {},
+  "failed": {},
+  "discover_page": {},
+  "stats": {
+    "movies": 0,
+    "tv": 0,
+    "runs": 0
+  }
+}
